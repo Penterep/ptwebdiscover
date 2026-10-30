@@ -119,31 +119,14 @@ class Scanner:
         ptprinthelper.clear_line_ifnot(condition = self.parent.args.json)
         ptprinthelper.ptprint( ptprinthelper.out_title_ifnot("Checking not visited sources", self.parent.args.json))
         while True:
-            not_visited_urls = self.get_notvisited_urls()
+            self.parent.counters.increment_counter_complete()
+            not_visited_urls = self.parent.findings.get_notvisited_urls()
             keyspace = len(not_visited_urls) + ((len(self.parent.findings.get_notvisited_directories()) * self.parent.counters.get_keyspace()) if self.parent.args.recurse else 0)
             self.parent.counters.reset_counter_complete()
             self.parent.counters.set_keyspace_complete(keyspace)
             if not not_visited_urls:
                 break
             self.parent.ptthreads.threads(not_visited_urls, self.process_notvisited, self.parent.args.threads)
-
-
-    def get_notvisited_urls(self) -> list[str]:
-        """
-        Get a list of URLs that have been discovered but not yet visited.
-        RUN IN THREADS
-        
-        Returns:
-            list[str]: A list of unvisited URLs.
-        """
-        self.parent.counters.increment_counter_complete()
-        not_visited_urls = []
-        for url in self.parent.findings.findings:
-
-            url_encode = helpers.encode_url_path(url)
-            if url not in self.parent.findings.visited and url.rstrip("/") not in self.parent.findings.visited and url_encode not in self.parent.findings.visited and url_encode.rstrip("/") not in self.parent.findings.visited:
-                not_visited_urls.append(url)
-        return not_visited_urls
 
 
     def process_notvisited(self, url: str) -> None:

@@ -101,3 +101,18 @@ class Findings:
             if key not in existing_keys:
                 self.fpd.extend(url_fpd)
 
+    def get_notvisited_urls(self) -> list[str]:
+        """
+        Get a list of URLs that have been discovered but not yet visited.
+        RUN IN THREADS
+        
+        Returns:
+            list[str]: A list of unvisited URLs.
+        """
+        not_visited_urls = []
+        for url in self.findings:
+
+            url_encode = helpers.encode_url_path(url)
+            if url not in self.visited and url.rstrip("/") not in self.visited and url_encode not in self.visited and url_encode.rstrip("/") not in self.visited:
+                not_visited_urls.append(helpers.encode_url_path(url))
+        return not_visited_urls
