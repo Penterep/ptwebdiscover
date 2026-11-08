@@ -6,7 +6,6 @@ import os
 import re
 from http.cookies import SimpleCookie, CookieError
 from ptlibs import ptnethelper, ptcharsethelper, ptprinthelper, ptjsonlib, ptmisclib
-from ptlibs.ptprinthelper import ptprint
 from ptdataclasses.argumentoptions import ArgumentOptions
 from utils.url import Url
 from _version import __version__
@@ -102,6 +101,7 @@ def get_help():
             ["-rc", "--refuse-cookies",         "",                 "Do not use cookies set by application"],
             ["-t",  "--threads",                "<threads>",        "Number of threads (default 20)"],
             ["-wd", "--without-domain",         "",                 "Output of discovered sources without domain"],
+            ["-wa", "--without-availability",   "",                 "Start processing without checking availability"],
             ["-wh", "--with-headers",           "",                 "Output of discovered sources with headers"],
             ["-ip", "--include-parameters",     "",                 "Include GET parameters and anchors to output"],
             ["-fd", "--foreign-domains",        "",                 "Output of discovered sources with foreign domains"],
@@ -271,6 +271,7 @@ def parse_args(scriptname: str) -> ArgumentOptions:
     parser.add_argument("-tg", "--target-server", type=str, default="")
     parser.add_argument("-t",  "--threads", type=int, default=20)
     parser.add_argument("-wd", "--without-domain", action="store_true")
+    parser.add_argument("-wa", "--without-availability", action="store_true")
     parser.add_argument("-wh", "--with-headers", action="store_true")
     parser.add_argument("-ip", "--include-parameters", action="store_true")
     parser.add_argument("-tr", "--tree", action="store_true")
@@ -350,7 +351,7 @@ def parse_args(scriptname: str) -> ArgumentOptions:
     args.url                        = url.add_missing_scheme(args.scheme)
     args.domain_with_scheme: str    = url.get_domain_from_url(level=True, with_protocol=True)
     args.domain: str                = url.get_domain_from_url(level=True, with_protocol=False)
-    args.path: str                  = url.get_path_from_url(with_l_slash=True, without_r_slash=True)
+    args.path: str                  = url.get_path_from_url(with_l_slash=True, without_r_slash=False)
     args.target_server: str         = target_server.add_missing_scheme(args.scheme) if target_server else None
     args.position, args.url         = get_star_position(args.url)
     args.port: int                  = url.get_port_from_url()

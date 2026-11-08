@@ -269,6 +269,7 @@ class Scanner:
             request_url (str): The request URL.
             response (requests.Response): The HTTP response object.
             combination (str): The tested string or combination.
+            source (str, optional): Source of the request, if known.
             technology (str, optional): Technology tag if known.
         """
         if self.is_response_compliant(response, request_url):
@@ -282,7 +283,7 @@ class Scanner:
             file_or_dir, ct_bullet = response_processor.get_text_directory_or_file(response, request_url)
             history = response_processor.get_response_history(response.history)
             content_location = response_processor.get_content_location(response)
-
+            
             c_t, c_l = response_processor.get_content_type_and_length(response.headers)
             c_t_l = " [" + c_t + ", " + c_l + "b] "
 
@@ -290,7 +291,7 @@ class Scanner:
                 parsed_urls = response_processor.parse_html_find_and_add_urls(response)
             else:
                 parsed_urls = ""
-            
+
             # Check if response (include redirects) contains potential full path disclosure
             if c_t.startswith("text/") and response.text:
                 fpd = find_fpd(response)
@@ -301,7 +302,7 @@ class Scanner:
             if response.text and self.parent.target.scheme == "https" and c_t == "text/html":
                 http_resources = response_processor.http_resources_in_https_page(response.text)
                 self.parent.findings.add_insecure_resources(response.url, http_resources)
-                
+            
             # Print finding
             if not self.parent.args.json:
                 if parsed_urls and content_location:
@@ -309,14 +310,18 @@ class Scanner:
 
                 show_target = source if self.parent.args.target_server else response.url
                 
-                self.parent.printlock.lock_print(
+                output_line = (
                     history +
                     ptprinthelper.add_spaces_to_eon(
-                    ptprinthelper.out_ifnot(f"[{response.status_code}] {ct_bullet} {show_target}", "OK", self.parent.args.json) + " " +
-                    ptprinthelper.out_ifnot(f"{technology}", "INFO", self.parent.args.json or not technology), len(c_t_l), condition=self.parent.args.json) +
-                    ptprinthelper.out_ifnot(c_t_l, "", self.parent.args.json) + parsed_urls + content_location, clear_to_eol=True)
+                        ptprinthelper.out_ifnot(f"[{response.status_code}] {ct_bullet} {show_target}", "OK", self.parent.args.json) + " " +
+                        ptprinthelper.out_ifnot(f"{technology}", "INFO", self.parent.args.json or not technology), len(c_t_l), condition=self.parent.args.json) +
+                        ptprinthelper.out_ifnot(c_t_l, "", self.parent.args.json) + parsed_urls + content_location
+                )
 
-                helpers.print_progress_line(self.parent, url=request_url) # Print progress line after finding
+                self.parent.printlock.lock_print(output_line, clear_to_eol=True)
+
+                if not (parsed_urls or content_location):
+                    helpers.print_progress_line(self.parent, url=request_url) # Print progress line after finding
 
             response_processor.parse_url_and_add_unique_url_and_directories(response.url, response)
 
@@ -336,10 +341,8 @@ class Scanner:
             response (requests.Response): The HTTP response object.
         """
         for resp in response.history:
-            if resp.url not in self.parent.findings.visited:
-                self.parent.findings.visited.append(resp.url)
-        if response.url not in self.parent.findings.visited:
-            self.parent.findings.visited.append(response.url)
+            self.parent.findings.add_to_visited(resp.url)
+        self.parent.findings.add_to_visited(response.url)
 
     def test_status_for_non_existing_resource(self,url:str) -> None:
         ptprinthelper.ptprint("Check status for not-existing resource", "TITLE", condition=not self.parent.args.json, colortext=True)
@@ -352,7 +355,9 @@ class Scanner:
 
 
     def get_status_for_non_existing_resource(self, url: str) -> int:
-        url = url + "/" if not url.endswith("/") else url
+        if self.parent.args.without_availability and not self.parent.args.recurse and self.parent.args.parse_only:
+            return 404
+        url = url.rsplit("/", 1)[0] + "/" if not url.endswith("/") else url
         url = url + "this-resource-does-not-exist"
         response = self.send_request(url)
         return response.status_code

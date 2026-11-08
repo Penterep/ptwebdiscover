@@ -2,6 +2,7 @@ import os
 import re
 import posixpath
 import urllib
+import uuid
 import requests
 from backups import Backups
 from bs4 import BeautifulSoup, XMLParsedAsHTMLWarning
@@ -68,7 +69,9 @@ def check_website_and_method_availability(self):
     if self.findings.is_url_forbidden(self.target.url):
         self.ptjsonlib.end_error("The provided URL contains forbidden paths and cannot be tested.", self.args.json)
 
-    url = self.target.domain_with_scheme + "/"
+    #url = self.target.domain_with_scheme + "/"
+    url = self.target.url
+
     if self.args.is_star_in_domain:
         url = url.replace("*", "foo-nonexistent-domain")
         try:
@@ -94,6 +97,7 @@ def check_website_and_method_availability(self):
                 self.ptjsonlib.end_error("HTTP method not supported. Use -m option for select another one.", self.args.json)
 
             url = Url(response.url)
+            
             domain = url.get_domain_from_url(level=True, with_protocol=False)
             if domain != self.target.domain:
                 self.ptjsonlib.end_error(f"Redirected to another domain: {domain}", self.args.json)
@@ -102,6 +106,7 @@ def check_website_and_method_availability(self):
                 add_cookies_to_headers(self.args, response)
 
             modify_scheme_when_redirect_from_http_to_https(self, response)
+            modify_url_when_redirect_to_path_with_slash(self, url)
         
         except Exception as e:
             self.ptjsonlib.end_error("Server is not available", condition=self.args.json, details=str(e))
@@ -125,6 +130,25 @@ def modify_scheme_when_redirect_from_http_to_https(parent, response) -> None:
         parent.args.position += 1
         ptprinthelper.ptprint( ptprinthelper.out_ifnot(f"Scheme changed to HTTPS because redirect was detected.\n", "WARNING", parent.args.json))
 
+def modify_url_when_redirect_to_path_with_slash(parent, url) -> None:
+    """
+    Modify the URL when a redirect to a path with a trailing slash occurs.
+
+    Args:
+        parent (PtWebDiscover): The PtWebDiscover instance.
+        url (Url): The URL object after redirection.
+
+    Returns:
+        None
+    """
+    final_path_with_slash = url.get_path_from_url(with_l_slash=True, without_r_slash=False)
+    final_path_without_slash = url.get_path_from_url(with_l_slash=True, without_r_slash=True)
+    original_path = Url(parent.target.url).get_path_from_url(with_l_slash=True, without_r_slash=False)
+    if final_path_with_slash != "/" and final_path_with_slash.endswith("/") and not parent.target.url.endswith("/") and original_path == final_path_without_slash:
+        parent.target.path += "/"
+        parent.target.url = parent.target.url.replace("?", "/?", 1)
+        parent.args.position += 1
+        ptprinthelper.ptprint(ptprinthelper.out_ifnot(f"URL modified to include trailing slash.\n", "WARNING", parent.args.json))
 
 def prepare_wordlist(self) -> tuple[int, list[str]]:
     """
@@ -228,7 +252,7 @@ def prepare_payloads(self, payloads: list = []) -> tuple[list[str], int]:
             keyspace = 0
         else:                     # when only -src is provided
             keyspace = 0
-        self.target.path=""
+        self.target.path= self.target.path.rsplit("/", 1)[0] + "/"
         
     if self.args.source:        # Add sources provided by -src parameter
         self.args.source = get_unique_list(self.args.source)
@@ -251,8 +275,7 @@ def get_initial_directories(self) -> list[str]:
         else:
             return [self.target.path + "/"]
     else:
-        return [self.target.path + "/"] if not self.args.is_star else [""]
-    
+        return [self.target.path.rsplit("/", 1)[0] + "/"] if not self.target.path.endswith("/") else [self.target.path]
 
 def determine_keyspace(args: ArgumentOptions) -> int:
     if args.parse_only:
@@ -281,6 +304,195 @@ def remove_value_from_list(items: list, value_to_remove) -> list:
             seen.add(item)
             result.append(item)
     return result
+
+def flatten_form_items(data):
+    """Flatten a form payload so repeated keys are preserved in order."""
+    output = []
+    if hasattr(data, "items"):
+        pairs = list(data.items())
+    else:
+        pairs = list(data)
+
+    for key, value in pairs:
+        if isinstance(value, (list, tuple)) and not isinstance(value, (str, bytes)):
+            for item in value:
+                output.append((key, item))
+        else:
+            output.append((key, value))
+    return output
+
+
+def infer_form_field_type(field) -> str:
+    """Infer a normalized parameter type from the HTML field and its name."""
+    if field is None:
+        return "string"
+
+    tag_name = (field.name or "").lower()
+    if tag_name == "select":
+        return "select"
+
+    input_type = (field.get("type") or "text").lower()
+    if input_type in {"checkbox", "radio"}:
+        return "boolean"
+    if input_type == "file":
+        return "file"
+    if input_type == "email":
+        return "email"
+    if input_type == "tel":
+        return "phone"
+    if input_type in {"number", "range"}:
+        return "number"
+    if input_type == "date":
+        return "date"
+    if input_type == "datetime-local":
+        return "datetime"
+    if input_type == "month":
+        return "month"
+    if input_type == "time":
+        return "time"
+    if input_type == "week":
+        return "week"
+    if input_type == "url":
+        return "url"
+    if input_type == "password":
+        return "password"
+    return "string"
+
+
+def extract_forms_from_html(html: str, url: str | None = None) -> list[dict]:
+    """Parse HTML forms and return their metadata with parameter types instead of a raw request body."""
+    soup = BeautifulSoup(html, "html.parser")
+    forms = []
+    base_url = url or ""
+
+    for form in soup.find_all("form"):
+        method = (form.get("method") or "get").strip().upper()
+        action = form.get("action")
+        action_url = urllib.parse.urljoin(base_url, action) if action else (base_url or "")
+
+        form_has_file_input = False
+        for field in form.find_all(["input", "textarea", "select", "button"]):
+            if field.name and field.name.lower() == "input":
+                input_type = (field.get("type") or "text").lower()
+                if input_type == "file":
+                    form_has_file_input = True
+                    break
+
+        if method == "GET":
+            enctype = None
+        else:
+            custom_enctype = (form.get("enctype") or "").strip().lower()
+            if custom_enctype:
+                enctype = custom_enctype
+            elif form_has_file_input:
+                enctype = "multipart/form-data"
+            else:
+                enctype = "application/x-www-form-urlencoded"
+
+        parameters = []
+        for field in form.find_all(["input", "textarea", "select", "button"]):
+            name = field.get("name")
+            if not name:
+                continue
+
+            tag_name = (field.name or "").lower()
+            if tag_name == "button":
+                value = field.get("value") or field.get_text(strip=True)
+                if value or field.get("value") is not None:
+                    parameters.append({
+                        "name": name,
+                        "type": infer_form_field_type(field),
+                        "value": value,
+                        "required": field.has_attr("required"),
+                        "options": [],
+                    })
+                continue
+
+            if tag_name == "textarea":
+                value = field.get_text(strip=True)
+                parameters.append({
+                    "name": name,
+                    "type": infer_form_field_type(field),
+                    "value": value,
+                    "required": field.has_attr("required"),
+                    "options": [],
+                })
+                continue
+
+            if tag_name == "select":
+                options = []
+                selected_options = field.find_all("option", selected=True)
+                if selected_options:
+                    for option in selected_options:
+                        options.append(option.get("value") or option.get_text(strip=True))
+                else:
+                    first_option = field.find("option")
+                    if first_option:
+                        options.append(first_option.get("value") or first_option.get_text(strip=True))
+
+                parameters.append({
+                    "name": name,
+                    "type": infer_form_field_type(field),
+                    "value": options[0] if options else "",
+                    "required": field.has_attr("required"),
+                    "options": options,
+                })
+                continue
+
+            input_type = (field.get("type") or "text").lower()
+            if input_type in {"submit", "reset", "button", "image"}:
+                continue
+            if input_type in {"checkbox", "radio"}:
+                if field.get("checked") is None:
+                    continue
+                parameters.append({
+                    "name": name,
+                    "type": infer_form_field_type(field),
+                    "value": field.get("value") or "on",
+                    "required": field.has_attr("required"),
+                    "options": [],
+                })
+                continue
+
+            value = field.get("value")
+            if value is None:
+                value = ""
+            parameters.append({
+                "name": name,
+                "type": infer_form_field_type(field),
+                "value": value,
+                "required": field.has_attr("required"),
+                "options": [],
+            })
+
+        query_payload = [(param["name"], param.get("value")) for param in parameters]
+        request_url = action_url
+        if method == "GET" and query_payload:
+            query_string = urllib.parse.urlencode(query_payload, doseq=True)
+            separator = "&" if "?" in request_url else "?"
+            request_url = f"{request_url}{separator}{query_string}"
+
+        fields = {}
+        for param in parameters:
+            key = param["name"]
+            if key in fields:
+                if not isinstance(fields[key], list):
+                    fields[key] = [fields[key]]
+                fields[key].append(param.get("value"))
+            else:
+                fields[key] = param.get("value")
+
+        forms.append({
+            "url": request_url,
+            "action": action_url,
+            "method": method,
+            "enctype": enctype,
+            "parameters": parameters,
+            "fields": fields,
+        })
+
+    return forms
+
 
 def get_all_urls_from_response(response: requests.Response) -> list[str]:
     warnings.filterwarnings("ignore", category=XMLParsedAsHTMLWarning)

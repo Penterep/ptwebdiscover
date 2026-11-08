@@ -8,6 +8,7 @@ import urllib
 class Findings:
     findings = ThreadSafeArray[str]()                           # array of found URLs
     details = ThreadSafeArray[FindingDetail]()                  # array of finding details
+    forms = ThreadSafeArray[dict]()                             # array of parsed HTML forms
     directories = ThreadSafeArray[str]()                        # array of discovered directories
     technologies = ThreadSafeArray[str]()                       # array of detected technologies
     visited = ThreadSafeArray[str]()                            # array of visited URLs. It is used in get_notvisited_urls() when Parse and Recursive options are enabled.
@@ -111,8 +112,11 @@ class Findings:
         """
         not_visited_urls = []
         for url in self.findings:
-
             url_encode = helpers.encode_url_path(url)
             if url not in self.visited and url.rstrip("/") not in self.visited and url_encode not in self.visited and url_encode.rstrip("/") not in self.visited:
                 not_visited_urls.append(helpers.encode_url_path(url))
         return not_visited_urls
+
+    def add_to_visited(self, url: str) -> None:
+        if url not in self.visited:
+            self.visited.append(url)

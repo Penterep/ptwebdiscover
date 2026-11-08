@@ -108,7 +108,7 @@ class ResponseProcessor:
                 path += "/" if not path.endswith("/") else ""
                 self.add_unique_directory_to_directories(path)
                 if i == last_segment_no-1 and self.is_response(response):
-                    finding_detail = FindingDetail(url=url, status_code=response.status_code, headers=response.headers)
+                    finding_detail = FindingDetail(url=url, method=response.request.method, data=response.request.body, status_code=response.status_code, content_type=response.headers.get("Content-Type", None), headers=response.headers)
                     self.parent.findings.details.append(finding_detail)
             else:
                 # Add file
@@ -133,7 +133,7 @@ class ResponseProcessor:
             url = helpers.normalize_url(url)
             self.parent.findings.add_to_findings(url)
             if self.is_response(response):
-                findingDetail = FindingDetail(url=url, status_code=response.status_code, headers=response.headers)
+                findingDetail = FindingDetail(url=url, method=response.request.method, data=response.request.body, status_code=response.status_code, content_type=response.headers.get("Content-Type", None), headers=response.headers)
                 self.parent.findings.details.append(findingDetail)
 
 
@@ -165,9 +165,9 @@ class ResponseProcessor:
         output = ""
         try:
             if response.headers['Content-Location']:
-                content_location = self.get_string_before_last_char(response.url, "/") + "/" +response.headers['Content-Location']
+                content_location = self.get_string_before_last_char(response.url, "/") + "/" + response.headers['Content-Location']
                 string = ptprinthelper.out_ifnot(f"[-->] [L]  {content_location}", "OK", self.parent.args.json)
-                output += ptprinthelper.add_spaces_to_eon(string)
+                output = ptprinthelper.add_spaces_to_eon(string)
                 self.parse_url_and_add_unique_url_and_directories(content_location, response)
         except:
             pass
@@ -180,6 +180,9 @@ class ResponseProcessor:
         return string
 
 
+    def find_forms_in_html(self, response: requests.Response) -> list[dict]:
+        return helpers.extract_forms_from_html(response.text, response.url)
+
     def parse_html_find_and_add_urls(self, response: requests.Response) -> str:
         response.encoding = response.apparent_encoding
         output = "\n"
@@ -187,9 +190,14 @@ class ResponseProcessor:
         for url in urls:
             string = ptprinthelper.out_ifnot(f"           {url}", "PARSED", self.parent.args.json)
             output += ptprinthelper.add_spaces_to_eon(string) + "\n"
-            self.parse_url_and_add_unique_url_and_directories(url, response)
+            self.parse_url_and_add_unique_url_and_directories(url, None)
+
+        self.parent.findings.forms.extend(self.find_forms_in_html(response))
+
         return output.rstrip()
 
+    def parse_html_forms(self, response: requests.Response) -> list[dict]:
+        return self.find_forms_in_html(response)
 
     def find_urls_in_html(self, response: requests.Response, domain_protocol: str) -> list[str]:
         urls = helpers.get_all_urls_from_response(response)
@@ -197,7 +205,6 @@ class ResponseProcessor:
         rel_paths = helpers.normalize_urls(self,rel_paths)
         self.parent.findings.add_to_foreign_domain_urls(foreign_urls)   #Add foreign URLs to array of foreign URLs
         return list(dict.fromkeys(list(rel_paths)))
-
     def get_last_parsed_character_index(self, response: requests.Response) -> int:
         last_parsed_character = self.parent.args.content_length / self.get_encoding_bytes_per_char(response.encoding)
         return int(last_parsed_character)

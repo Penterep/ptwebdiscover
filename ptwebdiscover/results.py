@@ -2,6 +2,7 @@ import re
 import helpers
 from ptlibs import ptprinthelper
 from ptlibs.ptprinthelper import ptprint
+from ptlibs.parsers.url_parser import UrlParser
 from utils import treeshow
 from utils.url import Url
 from ptdataclasses.findingdetail import FindingDetail
@@ -101,9 +102,9 @@ def output_lines(args, lines: list[str], line_list_details: list[FindingDetail],
                         break
                     except:
                         pass
-            ptprinthelper.ptprint( ptprinthelper.out_ifnot("\n", condition=args.json))
-            
-        if not is_detail:
+        if is_detail:
+            ptprinthelper.ptprint( ptprinthelper.out_ifnot(" ", condition=args.json))
+        else:
             ptprinthelper.ptprint( ptprinthelper.out_ifnot(line, condition=args.json))
 
             # Write to output file if specified
@@ -141,19 +142,49 @@ def print_results(self):
 
     # Output results in JSON or human-readable format
     if self.args.json:
-        nodes: list = self.ptjsonlib.parse_urls2nodes(self.findings.findings)
+        # nodes: list = self.ptjsonlib.parse_urls2nodes(self.findings.findings)
+        RESPECT_PARAM_VALUES = False
+        findings_details_dict = {
+            detail.url: detail
+            for detail in self.findings.details
+        }
+
+        FINDINGS_LIST = {
+            "headers": self.args.headers,
+            "urls": [
+                 {
+                    "url": url,
+                    "method": findings_details_dict[url].method if url in findings_details_dict else "GET",
+                    "statusCode": findings_details_dict[url].status_code if url in findings_details_dict else None,
+                    "data": findings_details_dict[url].data if url in findings_details_dict else None,
+                    "contentType": findings_details_dict[url].content_type if url in findings_details_dict else None
+                }
+                for url in self.findings.findings
+            ]
+        }
+        self.ptjsonlib.add_to_log("Findings URLs:")
+        self.ptjsonlib.add_to_log("    " + ("\r\n    ".join(self.findings.findings) + "\r\n"))
+        self.ptjsonlib.add_to_log("Findings forms:")
+        self.ptjsonlib.add_to_log("    " + format_forms(self.findings.forms))
+        nodes: list = UrlParser(self.ptjsonlib).parse_url_list_to_nodes(**FINDINGS_LIST, forms=self.findings.forms, respect_param_values=RESPECT_PARAM_VALUES)
         self.ptjsonlib.add_nodes(nodes)
         self.ptjsonlib.set_status("finished")
         ptprinthelper.ptprint(self.ptjsonlib.get_result_json(), "", self.args.json)
     else:
         output_result(self.args, self.findings.findings, self.findings.details, self.findings.technologies)
-
     # Print foreign domain URLs if the option is enabled
     if self.args.foreign_domains:
         if self.findings.foreign_domain_urls:
             ptprinthelper.ptprint( ptprinthelper.out_title_ifnot("Foreign domain URLs found", self.args.json), newline_above=True)
             for url in self.findings.foreign_domain_urls:
                 ptprinthelper.ptprint( ptprinthelper.out_ifnot(f"{url}", "", self.args.json))
+
+def format_forms(forms: list[dict]) -> str:
+    return "\r\n".join(
+        f"Method: {form['method']}, URL: {form['action']}, "
+        f"Parameters: {', '.join(form['fields'].keys())}"
+        for form in forms
+    )
 
 def print_warnings(self) -> None:
     if self.findings.directory_listing_urls or self.findings.long_content_in_redirect_urls or self.findings.backups_urls or self.findings.insecure_resources or self.findings.fpd:
