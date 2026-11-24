@@ -305,8 +305,6 @@ class Scanner:
             
             # Print finding
             if not self.parent.args.json:
-                if parsed_urls and content_location:
-                    parsed_urls = parsed_urls + "\n"
 
                 show_target = source if self.parent.args.target_server else response.url
                 
@@ -315,7 +313,7 @@ class Scanner:
                     ptprinthelper.add_spaces_to_eon(
                         ptprinthelper.out_ifnot(f"[{response.status_code}] {ct_bullet} {show_target}", "OK", self.parent.args.json) + " " +
                         ptprinthelper.out_ifnot(f"{technology}", "INFO", self.parent.args.json or not technology), len(c_t_l), condition=self.parent.args.json) +
-                        ptprinthelper.out_ifnot(c_t_l, "", self.parent.args.json) + parsed_urls + content_location
+                        ptprinthelper.out_ifnot(c_t_l, "", self.parent.args.json) + content_location + parsed_urls
                 )
 
                 self.parent.printlock.lock_print(output_line, clear_to_eol=True)
@@ -357,7 +355,7 @@ class Scanner:
     def get_status_for_non_existing_resource(self, url: str) -> int:
         if self.parent.args.without_availability and not self.parent.args.recurse and self.parent.args.parse_only:
             return 404
-        url = url.rsplit("/", 1)[0] + "/" if not url.endswith("/") else url
+        url = url + "/" if not url.endswith("/") else url
         url = url + "this-resource-does-not-exist"
         response = self.send_request(url)
         return response.status_code

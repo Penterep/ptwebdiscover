@@ -69,9 +69,7 @@ def check_website_and_method_availability(self):
     if self.findings.is_url_forbidden(self.target.url):
         self.ptjsonlib.end_error("The provided URL contains forbidden paths and cannot be tested.", self.args.json)
 
-    #url = self.target.domain_with_scheme + "/"
-    url = self.target.url
-
+    url = self.target.domain_with_scheme + "/"
     if self.args.is_star_in_domain:
         url = url.replace("*", "foo-nonexistent-domain")
         try:
@@ -97,7 +95,6 @@ def check_website_and_method_availability(self):
                 self.ptjsonlib.end_error("HTTP method not supported. Use -m option for select another one.", self.args.json)
 
             url = Url(response.url)
-            
             domain = url.get_domain_from_url(level=True, with_protocol=False)
             if domain != self.target.domain:
                 self.ptjsonlib.end_error(f"Redirected to another domain: {domain}", self.args.json)
@@ -106,7 +103,6 @@ def check_website_and_method_availability(self):
                 add_cookies_to_headers(self.args, response)
 
             modify_scheme_when_redirect_from_http_to_https(self, response)
-            modify_url_when_redirect_to_path_with_slash(self, url)
         
         except Exception as e:
             self.ptjsonlib.end_error("Server is not available", condition=self.args.json, details=str(e))
@@ -130,25 +126,6 @@ def modify_scheme_when_redirect_from_http_to_https(parent, response) -> None:
         parent.args.position += 1
         ptprinthelper.ptprint( ptprinthelper.out_ifnot(f"Scheme changed to HTTPS because redirect was detected.\n", "WARNING", parent.args.json))
 
-def modify_url_when_redirect_to_path_with_slash(parent, url) -> None:
-    """
-    Modify the URL when a redirect to a path with a trailing slash occurs.
-
-    Args:
-        parent (PtWebDiscover): The PtWebDiscover instance.
-        url (Url): The URL object after redirection.
-
-    Returns:
-        None
-    """
-    final_path_with_slash = url.get_path_from_url(with_l_slash=True, without_r_slash=False)
-    final_path_without_slash = url.get_path_from_url(with_l_slash=True, without_r_slash=True)
-    original_path = Url(parent.target.url).get_path_from_url(with_l_slash=True, without_r_slash=False)
-    if final_path_with_slash != "/" and final_path_with_slash.endswith("/") and not parent.target.url.endswith("/") and original_path == final_path_without_slash:
-        parent.target.path += "/"
-        parent.target.url = parent.target.url.replace("?", "/?", 1)
-        parent.args.position += 1
-        ptprinthelper.ptprint(ptprinthelper.out_ifnot(f"URL modified to include trailing slash.\n", "WARNING", parent.args.json))
 
 def prepare_wordlist(self) -> tuple[int, list[str]]:
     """
@@ -252,7 +229,7 @@ def prepare_payloads(self, payloads: list = []) -> tuple[list[str], int]:
             keyspace = 0
         else:                     # when only -src is provided
             keyspace = 0
-        self.target.path= self.target.path.rsplit("/", 1)[0] + "/"
+        self.target.path=""
         
     if self.args.source:        # Add sources provided by -src parameter
         self.args.source = get_unique_list(self.args.source)
@@ -275,7 +252,8 @@ def get_initial_directories(self) -> list[str]:
         else:
             return [self.target.path + "/"]
     else:
-        return [self.target.path.rsplit("/", 1)[0] + "/"] if not self.target.path.endswith("/") else [self.target.path]
+        return [self.target.path + "/"] if not self.args.is_star else [""]
+    
 
 def determine_keyspace(args: ArgumentOptions) -> int:
     if args.parse_only:

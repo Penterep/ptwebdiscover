@@ -166,7 +166,7 @@ class ResponseProcessor:
         try:
             if response.headers['Content-Location']:
                 content_location = self.get_string_before_last_char(response.url, "/") + "/" + response.headers['Content-Location']
-                string = ptprinthelper.out_ifnot(f"[-->] [L]  {content_location}", "OK", self.parent.args.json)
+                string = ptprinthelper.out_ifnot(f"[-->] [L]  {content_location}", "OK", condition=self.parent.args.json)
                 output = ptprinthelper.add_spaces_to_eon(string)
                 self.parse_url_and_add_unique_url_and_directories(content_location, response)
         except:

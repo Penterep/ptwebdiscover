@@ -51,7 +51,7 @@ class PtWebDiscover():
         self.findings.forbidden_paths        = args.forbidden_paths
         self.counters                        = Counters()
         self.target                          = Target()
-        self.target.url                      = args.url                                                     # https://www.example.com/index.php
+        self.target.url                      = args.url if not args.url.endswith("/") else args.url[:-1]    # https://www.example.com/index.php
         self.target.domain                   = args.domain                                                  # www.example.com
         self.target.domain_with_scheme       = args.domain_with_scheme                                      # https://www.example.com
         self.target.path                     = args.path                                                    # /index.php
@@ -60,9 +60,10 @@ class PtWebDiscover():
 
     def run(self) -> None:
         payloads = []
+
         if not self.args.without_availability:
             helpers.check_website_and_method_availability(self)
-        
+
         if self.args.archive:
             url_list, payloads = webarchive.get_urls_from_webarchive(self) # returns url_list (full URLs), payloads (only paths)
             if not "checked" in str(self.args.archive):
@@ -70,6 +71,7 @@ class PtWebDiscover():
                 results.print_results(self)
                 results.print_finish_message(self)
                 return
+            #results.output_result(self.args, url_list)
             ptprinthelper.ptprint(f"Webarchive URLs: {len(payloads)}\n", "INFO", condition=not self.args.json, clear_to_eol=True)
         
         if self.args.sitemap:
@@ -80,6 +82,7 @@ class PtWebDiscover():
             sitemap_urls = sitemap.parse_sitemap(self, sitemap_url)
             if sitemap_urls:
                 self.findings.findings.extend(sitemap_urls)
+                #results.output_result(self.args, sitemap_urls)
                 ptprinthelper.ptprint(f"Sitemap URLs: {len(sitemap_urls)}\n", "INFO", condition=not self.args.json, clear_to_eol=True)
             else:
                 ptprinthelper.ptprint("No sitemap URLs found", "INFO", condition=not self.args.json, clear_to_eol=True, end="\n\n")
@@ -108,9 +111,9 @@ class PtWebDiscover():
             self.scanner.check_extensions_whitelisting()
             # Exit after testing non-existing resource
             return
-        
-        self.findings.directories = helpers.get_initial_directories(self)
 
+        self.findings.directories = helpers.get_initial_directories(self)
+        
         while self.findings.directories:
             self.scanner.main_searching(self.findings.directories, payloads)
 
