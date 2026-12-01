@@ -351,9 +351,9 @@ def parse_args(scriptname: str) -> ArgumentOptions:
     args.url                        = url.add_missing_scheme(args.scheme)
     args.domain_with_scheme: str    = url.get_domain_from_url(level=True, with_protocol=True)
     args.domain: str                = url.get_domain_from_url(level=True, with_protocol=False)
-    args.path: str                  = url.get_path_from_url(with_l_slash=True, without_r_slash=True)
     args.target_server: str         = target_server.add_missing_scheme(args.scheme) if target_server else None
     args.position, args.url         = get_star_position(args.url)
+    args.path: str                  = url.get_path_from_url(with_l_slash=True, without_r_slash=True)
     args.port: int                  = url.get_port_from_url()
     args.is_star_in_domain: bool    = True if args.is_star and args.position < len(args.domain_with_scheme)+1 else False
     args.not_redirect: bool         = True if args.target_server else args.not_redirect

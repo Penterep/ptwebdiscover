@@ -226,16 +226,15 @@ def prepare_payloads(self, payloads: list = []) -> tuple[list[str], int]:
         if not self.args.source:  # when only --url is provided
             self.args.source = [self.target.url]
             self.target.url = self.target.domain_with_scheme
+            self.target.path=""
             keyspace = 0
         else:                     # when only -src is provided
             keyspace = 0
-        self.target.path=""
         
     if self.args.source:        # Add sources provided by -src parameter
         self.args.source = get_unique_list(self.args.source)
         payloads += prepare_sources(self)
         keyspace += len(self.args.source) * len(self.args.extensions)
-
     if self.args.is_star_in_domain:
         payloads = remove_value_from_list(payloads, "")
 
@@ -245,15 +244,10 @@ def prepare_payloads(self, payloads: list = []) -> tuple[list[str], int]:
     return payloads, keyspace
 
 def get_initial_directories(self) -> list[str]:
-    if self.args.parse_only and self.target.path != "":  # If https://www.example.com/robots.txt is provided, no slash is added.
-        response = self.scanner.send_request(self.target.url,redirects=False)
-        if response.status_code == 200:
-            return [self.target.path]
-        else:
-            return [self.target.path + "/"]
+    if self.args.is_star:
+        return [self.target.path]
     else:
-        return [self.target.path + "/"] if not self.args.is_star else [""]
-    
+        return [self.target.path + "/"]
 
 def determine_keyspace(args: ArgumentOptions) -> int:
     if args.parse_only:

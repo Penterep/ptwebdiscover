@@ -95,11 +95,9 @@ class PtWebDiscover():
                 ptprinthelper.ptprint(f"Google URLs: {len(google_urls)}\n", "INFO", condition=not self.args.json, clear_to_eol=True)
             else:
                 ptprinthelper.ptprint("No URLs found on Google", "INFO", condition=not self.args.json, clear_to_eol=True, end="\n\n")
-
         payloads, keyspace = helpers.prepare_payloads(self, payloads)
         self.counters.set_keyspace(keyspace)
-        self.counters.set_keyspace_complete(self.counters.get_keyspace())
-        
+        self.counters.set_keyspace_complete(self.counters.get_keyspace())   
         helpers.print_configuration(self)
 
         if self.args.non_exist:
@@ -113,7 +111,6 @@ class PtWebDiscover():
             return
 
         self.findings.directories = helpers.get_initial_directories(self)
-        
         while self.findings.directories:
             self.scanner.main_searching(self.findings.directories, payloads)
 

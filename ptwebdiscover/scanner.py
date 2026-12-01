@@ -74,7 +74,8 @@ class Scanner:
                 technology = None
 
             if self.parent.args.is_star:
-                request_url = self.parent.target.url[:self.parent.args.position] + source + self.parent.target.url[self.parent.args.position:]
+                slash = "/" if (len(self.parent.target.url) < self.parent.args.position) else ""
+                request_url = self.parent.target.url[:self.parent.args.position] + slash + source + self.parent.target.url[self.parent.args.position:]
             else:
                 request_url = self.parent.target.domain_with_scheme + self.parent.counters.get_actual_directory() + source + extension
 
@@ -100,7 +101,8 @@ class Scanner:
             self.parent.counters.increment_counter_complete()
 
             if self.parent.args.is_star:
-                request_url = self.parent.target.url[:self.parent.args.position] + self.parent.counters.actual_directory + self.parent.args.prefix + ''.join(combination) + self.parent.args.suffix + extension + self.parent.target.url[self.parent.args.position:]
+                slash = "/" if (len(self.parent.target.url) < self.parent.args.position) else ""
+                request_url = self.parent.target.url[:self.parent.args.position] + slash + self.parent.args.prefix + ''.join(combination) + self.parent.args.suffix + extension + self.parent.target.url[self.parent.args.position:]
             else:
                 request_url = self.parent.target.domain_with_scheme + self.parent.counters.actual_directory + self.parent.args.prefix + ''.join(combination) + self.parent.args.suffix + extension
             
@@ -251,7 +253,7 @@ class Scanner:
                 # status_code must not be denied
                 and response.status_code not in self.parent.args.status_code_no
                 and (response.status_code != self.parent.counters.get_actual_directory_not_found_status() or self.parent.args.parse_only)
-                # compare status_code, redirect and title when star in domain
+                # compare status_code, redirect and title when Not found status code: in domain
                 and (not self.parent.args.is_star_in_domain or (status_differs or title_differs or redirect_differs))
             )
             # string must exist
@@ -355,6 +357,11 @@ class Scanner:
     def get_status_for_non_existing_resource(self, url: str) -> int:
         if self.parent.args.without_availability and not self.parent.args.recurse and self.parent.args.parse_only:
             return 404
+        if self.parent.args.is_star:
+            # URL is path to last / before *
+            star = url.find("*")
+            last_slash = url.rfind("/", 0, star)
+            url = url[:last_slash + 1]
         url = url + "/" if not url.endswith("/") else url
         url = url + "this-resource-does-not-exist"
         response = self.send_request(url)
