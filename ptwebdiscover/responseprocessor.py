@@ -108,7 +108,8 @@ class ResponseProcessor:
                 path += "/" if not path.endswith("/") else ""
                 self.add_unique_directory_to_directories(path)
                 if i == last_segment_no-1 and self.is_response(response):
-                    finding_detail = FindingDetail(url=url, method=response.request.method, data=response.request.body, status_code=response.status_code, content_type=response.headers.get("Content-Type", None), headers=response.headers)
+                    method = response.request.method if response.request.method != "HEAD" else "GET"
+                    finding_detail = FindingDetail(url=url, method=method, data=response.request.body, status_code=response.status_code, content_type=response.headers.get("Content-Type", None), headers=response.headers)
                     self.parent.findings.details.append(finding_detail)
             else:
                 # Add file
@@ -133,7 +134,8 @@ class ResponseProcessor:
             url = helpers.normalize_url(url)
             self.parent.findings.add_to_findings(url)
             if self.is_response(response):
-                findingDetail = FindingDetail(url=url, method=response.request.method, data=response.request.body, status_code=response.status_code, content_type=response.headers.get("Content-Type", None), headers=response.headers)
+                method = response.request.method if response.request.method != "HEAD" else "GET"
+                findingDetail = FindingDetail(url=url, method=method, data=response.request.body, status_code=response.status_code, content_type=response.headers.get("Content-Type", None), headers=response.headers)
                 self.parent.findings.details.append(findingDetail)
 
 

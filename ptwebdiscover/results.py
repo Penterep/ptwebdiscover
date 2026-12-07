@@ -165,7 +165,7 @@ def print_results(self):
         self.ptjsonlib.add_to_log("Findings URLs:")
         self.ptjsonlib.add_to_log("    " + ("\r\n    ".join(self.findings.findings) + "\r\n"))
         self.ptjsonlib.add_to_log("Findings forms:")
-        self.ptjsonlib.add_to_log("    " + format_forms(self.findings.forms))
+        self.ptjsonlib.add_to_log(format_forms(self.findings.forms))
         nodes: list = UrlParser(self.ptjsonlib).parse_url_list_to_nodes(**FINDINGS_LIST, forms=self.findings.forms, respect_param_values=RESPECT_PARAM_VALUES)
         self.ptjsonlib.add_nodes(nodes)
         self.ptjsonlib.set_status("finished")
@@ -181,7 +181,7 @@ def print_results(self):
 
 def format_forms(forms: list[dict]) -> str:
     return "\r\n".join(
-        f"Method: {form['method']}, URL: {form['action']}, "
+        f"    Method: {form['method']}, URL: {form['action']}, "
         f"Parameters: {', '.join(form['fields'].keys())}"
         for form in forms
     )
